@@ -9,6 +9,9 @@ app.use(express.json());
 
 const es = new Client({ node: process.env.ES_URL || 'http://localhost:9200' });
 
+// Search fields and boosts in one place: change here if the Elasticsearch mapping changes.
+const SEARCH_FIELDS = ['product_name^3', 'brands^2', 'ingredients'];
+
 app.get('/api/health', async (req, res) => {
   try {
     const info = await es.info();
@@ -22,6 +25,7 @@ app.get('/api/health', async (req, res) => {
     res.status(500).json({ status: 'error', message: err.message });
   }
 });
+
 app.get('/api/search', async (req, res) => {
   const q = (req.query.q || '').trim();
   const status = req.query.status;
@@ -41,7 +45,7 @@ app.get('/api/search', async (req, res) => {
           must: {
             multi_match: {
               query: q,
-              fields: ['product_name^3', 'brands^2', 'ingredients'],
+              fields: SEARCH_FIELDS,
               fuzziness: 'AUTO',
             },
           },
@@ -66,5 +70,30 @@ app.get('/api/search', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+app.get('/api/products/:barcode', async (req, res) => {
+  const barcode = req.params.barcode.trim();
+
+  if (!/^\d{8,14}$/.test(barcode)) {
+    return res.status(400).json({ error: 'Barcode must be 8 to 14 digits' });
+  }
+
+  try {
+    const result = await es.search({
+      index: 'products',
+      size: 1,
+      query: { term: { barcode } },
+    });
+
+    if (result.hits.hits.length === 0) {
+      return res.status(404).json({ error: 'Product not found', barcode });
+    }
+
+    res.json(result.hits.hits[0]._source);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 const port = process.env.PORT || 3001;
 app.listen(port, () => console.log(`Backend running on http://localhost:${port}`));
