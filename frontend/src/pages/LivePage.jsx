@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fetchLive } from '../api/live.js';
+import { normalizeStatus, VALID as STATUSES } from '../utils/products.js';
 import './LivePage.css';
 
 const POLL_MS = 3000;
-const STATUSES = ['halal', 'haram', 'mushbooh', 'unknown'];
 
 const TEXT = {
   en: {
@@ -60,6 +60,7 @@ function Sparkline({ rows, keys, label }) {
   const max = Math.max(1, ...rows.flatMap((r) => keys.map((k) => Number(r[k]) || 0)));
   const x = (i) => pad + (i * (w - 2 * pad)) / (rows.length - 1);
   const y = (v) => h - pad - (v / max) * (h - 2 * pad);
+
   return (
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>
       <line x1={pad} x2={w - pad} y1={h - pad} y2={h - pad} className="spark-axis" />
@@ -185,18 +186,23 @@ export default function LivePage({ lang, t, onBack }) {
           <h2>{L.latestTitle}</h2>
           {products?.latest?.length ? (
             <ol className="live-list">
-              {products.latest.map((p) => (
-                <li key={productKey(p)} className={'v-' + (STATUSES.includes(p.status) ? p.status : 'unknown') + (fresh.has(productKey(p)) ? ' is-new' : '')}>
-                  <div>
-                    <span className="live-name" dir="auto">{p.product_name || '—'}</span>
-                    <span className="live-sub" dir="ltr">{[p.brands, p.barcode].filter(Boolean).join(' · ')}</span>
-                  </div>
-                  <div className="live-side">
-                    <span className="live-tag">{t.verdict[STATUSES.includes(p.status) ? p.status : 'unknown']}</span>
-                    <span className="live-sub" dir="ltr">{clock(p.event_time)}</span>
-                  </div>
-                </li>
-              ))}
+              {products.latest.map((p) => {
+                const key = productKey(p);
+                const status = normalizeStatus(p);
+
+                return (
+                  <li key={key} className={'v-' + status + (fresh.has(key) ? ' is-new' : '')}>
+                    <div>
+                      <span className="live-name" dir="auto">{p.product_name || '—'}</span>
+                      <span className="live-sub" dir="ltr">{[p.brands, p.barcode].filter(Boolean).join(' · ')}</span>
+                    </div>
+                    <div className="live-side">
+                      <span className="live-tag">{t.verdict[status]}</span>
+                      <span className="live-sub" dir="ltr">{clock(p.event_time)}</span>
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           ) : <p className="live-note">{snap ? L.noProducts : '…'}</p>}
         </section>

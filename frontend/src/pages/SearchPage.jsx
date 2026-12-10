@@ -51,7 +51,10 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
 
   const products = result.state === 'success' ? result.products : [];
   const counts = useMemo(() => {
-    const c = { all: products.length, halal: 0, haram: 0, mushbooh: 0, unknown: 0 };
+    const c = {
+      all: products.length,
+      ...Object.fromEntries(VALID.map((status) => [status, 0])),
+    };
     products.forEach((p) => { c[normalizeStatus(p)] += 1; });
     return c;
   }, [products]);

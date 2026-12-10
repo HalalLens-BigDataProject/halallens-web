@@ -12,8 +12,15 @@ const HINTS = [
   { keys: ['vanilla extract'], level: 'mushbooh', en: 'Extracted with alcohol.', ar: 'يُستخلص باستخدام الكحول.' },
 ];
 
-const ALIASES = { doubtful: 'mushbooh', suspicious: 'mushbooh', syubhah: 'mushbooh', not_halal: 'haram', non_halal: 'haram' };
-export const VALID = ['halal', 'haram', 'mushbooh', 'unknown'];
+const ALIASES = {
+  doubtful: 'mushbooh',
+  suspicious: 'mushbooh',
+  syubhah: 'mushbooh',
+  not_halal: 'haram',
+  non_halal: 'haram',
+};
+
+export const VALID = ['halal', 'haram', 'mushbooh', 'needs_verification', 'unknown'];
 
 export function normalizeStatus(p) {
   const raw = String(p.halal_status || p.status || 'unknown').toLowerCase().trim();
@@ -32,15 +39,23 @@ export function analyse(product, lang) {
   const status = normalizeStatus(product);
   const list = splitIngredients(product);
   const fromApi = product.flagged_ingredients || product.flaggedIngredients || [];
+
   const apiFlags = new Map(
-    fromApi.map((f) => (typeof f === 'string' ? [f.toLowerCase(), { reason: '', level: status }] : [String(f.name || '').toLowerCase(), { reason: f.reason || '', level: f.level || status }]))
+    fromApi.map((f) => (
+      typeof f === 'string'
+        ? [f.toLowerCase(), { reason: '', level: status }]
+        : [String(f.name || '').toLowerCase(), { reason: f.reason || '', level: f.level || status }]
+    ))
   );
+
   const flags = list.map((name) => {
     const low = name.toLowerCase();
     if (apiFlags.has(low)) return { name, ...apiFlags.get(low) };
+
     const hint = HINTS.find((h) => h.keys.some((k) => low.includes(k.trim())));
     return hint ? { name, level: hint.level, reason: hint[lang] } : null;
   });
+
   const flagged = flags.filter(Boolean);
   const reason = product.reason || product.halal_reason || product.explanation || '';
   return { status, list, flags, flagged, reason };
