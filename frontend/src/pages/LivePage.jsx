@@ -9,33 +9,53 @@ const TEXT = {
   en: {
     title: 'Live pipeline',
     sub: 'Refreshes every 3 seconds from Elasticsearch.',
-    live: 'Live', paused: 'Paused', offline: 'Reconnecting…',
-    updated: 'Updated', pause: 'Pause', resume: 'Resume',
-    kTotal: 'Products processed', kSpeed: 'Rows per second', kBatch: 'Last batch', kShare: 'Haram + mushbooh share',
-    rows: 'rows',
+    live: 'Live',
+    paused: 'Paused',
+    offline: 'Reconnecting…',
+    updated: 'Updated',
+    pause: 'Pause',
+    resume: 'Resume',
+    kTotal: 'Products processed',
+    exactLookups: 'Exact lookups',
+    avoidedLookups: 'Avoided lookups',
+    kShare: 'Haram + mushbooh share',
     distTitle: 'Classification so far',
-    latestTitle: 'Latest classified products', noProducts: 'No products yet.',
-    flaggedTitle: 'Top flagged ingredients', window: 'Latest 5-minute window',
+    latestTitle: 'Latest classified products',
+    noProducts: 'No products yet.',
+    flaggedTitle: 'Top flagged ingredients',
+    window: 'Latest 5-minute window',
+    haramTitle: 'Top Haram Ingredients',
+    noHaram: 'No haram ingredients recorded in this window.',
     noFlagged: 'No window results yet. They appear once the windowed Spark query has closed a window.',
-    speedTitle: 'Pipeline throughput', input: 'Input', processed: 'Processed',
-    noMetrics: 'No metrics yet. They appear once pipeline-metrics receives data.',
-    needMore: 'Waiting for more batches…',
+    bloomTitle: 'Bloom Lookups Over Time',
+    noBloom: 'No Bloom lookup data available yet.',
+    needMore: 'Waiting for more time intervals…',
     unavailable: 'Data unavailable for this section.',
   },
   ar: {
     title: 'مراقبة مباشرة',
     sub: 'يتحدّث كل 3 ثوانٍ من Elasticsearch.',
-    live: 'مباشر', paused: 'متوقف مؤقتًا', offline: 'جارٍ إعادة الاتصال…',
-    updated: 'آخر تحديث', pause: 'إيقاف مؤقت', resume: 'متابعة',
-    kTotal: 'المنتجات المعالجة', kSpeed: 'صفوف في الثانية', kBatch: 'آخر دفعة', kShare: 'نسبة حرام + مشبوه',
-    rows: 'صف',
+    live: 'مباشر',
+    paused: 'متوقف مؤقتًا',
+    offline: 'جارٍ إعادة الاتصال…',
+    updated: 'آخر تحديث',
+    pause: 'إيقاف مؤقت',
+    resume: 'متابعة',
+    kTotal: 'المنتجات المعالجة',
+    exactLookups: 'عمليات البحث الفعلية',
+    avoidedLookups: 'عمليات البحث التي تم تجنّبها',
+    kShare: 'نسبة حرام + مشبوه',
     distTitle: 'التصنيفات حتى الآن',
-    latestTitle: 'آخر المنتجات المصنّفة', noProducts: 'لا توجد منتجات بعد.',
-    flaggedTitle: 'أكثر المكونات المرصودة', window: 'آخر نافذة مدتها 5 دقائق',
+    latestTitle: 'آخر المنتجات المصنّفة',
+    noProducts: 'لا توجد منتجات بعد.',
+    flaggedTitle: 'أكثر المكونات المرصودة',
+    window: 'آخر نافذة مدتها 5 دقائق',
+    haramTitle: 'أكثر المكوّنات الحرام تكرارًا',
+    noHaram: 'لا توجد مكوّنات مصنّفة حرام في هذه النافذة.',
     noFlagged: 'لا توجد نتائج نوافذ بعد. تظهر عندما يغلق استعلام Spark نافذة.',
-    speedTitle: 'سرعة المعالجة', input: 'المُدخل', processed: 'المُعالَج',
-    noMetrics: 'لا توجد قياسات بعد. تظهر عندما يصل pipeline-metrics بيانات.',
-    needMore: 'بانتظار دفعات أكثر…',
+    bloomTitle: 'عمليات البحث عبر الوقت',
+    noBloom: 'لا توجد بيانات Bloom بعد.',
+    needMore: 'بانتظار فترات زمنية إضافية…',
     unavailable: 'البيانات غير متوفرة لهذا القسم.',
   },
 };
@@ -57,16 +77,29 @@ function Sparkline({ rows, keys, label }) {
   const w = 320;
   const h = 96;
   const pad = 6;
-  const max = Math.max(1, ...rows.flatMap((r) => keys.map((k) => Number(r[k]) || 0)));
-  const x = (i) => pad + (i * (w - 2 * pad)) / (rows.length - 1);
-  const y = (v) => h - pad - (v / max) * (h - 2 * pad);
+  const max = Math.max(1, ...rows.flatMap((row) => keys.map((key) => Number(row[key]) || 0)));
+  const firstTime = Date.parse(rows[0].time);
+  const duration = Date.parse(rows[rows.length - 1].time) - firstTime;
+
+  const x = (row, index) => {
+    const fraction = duration > 0
+      ? (Date.parse(row.time) - firstTime) / duration
+      : index / (rows.length - 1);
+
+    return pad + fraction * (w - 2 * pad);
+  };
+
+  const y = (value) => h - pad - (value / max) * (h - 2 * pad);
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>
       <line x1={pad} x2={w - pad} y1={h - pad} y2={h - pad} className="spark-axis" />
-      {keys.map((k, idx) => (
-        <polyline key={k} className={'spark s' + idx}
-          points={rows.map((r, i) => `${x(i)},${y(Number(r[k]) || 0)}`).join(' ')} />
+      {keys.map((key, index) => (
+        <polyline
+          key={key}
+          className={'spark s' + index}
+          points={rows.map((row, i) => `${x(row, i)},${y(Number(row[key]) || 0)}`).join(' ')}
+        />
       ))}
     </svg>
   );
@@ -95,7 +128,7 @@ export default function LivePage({ lang, t, onBack }) {
           if (cancelled) return;
           const keys = (data.products?.latest || []).map(productKey);
           const before = seen.current;
-          setFresh(before ? new Set(keys.filter((k) => !before.has(k))) : new Set());
+          setFresh(before ? new Set(keys.filter((key) => !before.has(key))) : new Set());
           seen.current = new Set(keys);
           setSnap(data);
           setOnline(true);
@@ -117,10 +150,12 @@ export default function LivePage({ lang, t, onBack }) {
   const byStatus = products?.byStatus || {};
   const total = products?.total ?? null;
   const share = total ? Math.round((((byStatus.haram || 0) + (byStatus.mushbooh || 0)) * 100) / total) : null;
-  const metrics = snap?.metrics || [];
-  const lastMetric = metrics.length ? metrics[metrics.length - 1] : null;
+  const bloom = snap?.bloom;
+  const bloomPoints = bloom?.overTime ?? [];
   const flagged = snap?.flagged;
-  const topCount = Math.max(1, ...(flagged?.items || []).map((i) => i.count || 0));
+  const topCount = Math.max(1, ...(flagged?.items || []).map((item) => item.count || 0));
+  const haramItems = flagged?.haramItems ?? [];
+  const topHaramCount = Math.max(1, ...haramItems.map((item) => item.count));
   const state = paused ? 'paused' : !online ? 'offline' : 'live';
 
   return (
@@ -149,13 +184,12 @@ export default function LivePage({ lang, t, onBack }) {
           <strong>{num(total)}</strong>
         </div>
         <div className="live-panel live-kpi">
-          <span className="muted">{L.kSpeed}</span>
-          <strong>{lastMetric ? num(Math.round(Number(lastMetric.processed_rows_per_second))) : '—'}</strong>
+          <span className="muted">{L.exactLookups}</span>
+          <strong>{num(bloom?.exactLookups)}</strong>
         </div>
         <div className="live-panel live-kpi">
-          <span className="muted">{L.kBatch}</span>
-          <strong>{lastMetric ? '#' + lastMetric.batch_id : '—'}</strong>
-          {lastMetric && <span className="muted">{num(lastMetric.num_input_rows)} {L.rows}</span>}
+          <span className="muted">{L.avoidedLookups}</span>
+          <strong>{num(bloom?.avoidedLookups)}</strong>
         </div>
         <div className="live-panel live-kpi">
           <span className="muted">{L.kShare}</span>
@@ -223,20 +257,50 @@ export default function LivePage({ lang, t, onBack }) {
               </ol>
             </>
           ) : <p className="live-note">{snap ? L.noFlagged : '…'}</p>}
+
+          {flagged && (
+            <div className="live-haram">
+              <h3>{L.haramTitle}</h3>
+              {snap?.errors?.haram ? (
+                <p className="live-note">{L.unavailable}</p>
+              ) : haramItems.length ? (
+                <ol className="live-flagged">
+                  {haramItems.map((item) => (
+                    <li key={item.ingredient} className="v-haram">
+                      <span className="live-ing" dir="ltr">{item.ingredient}</span>
+                      <span className="live-meter">
+                        <span style={{ '--w': `${Math.round(item.count * 100 / topHaramCount)}%` }} />
+                      </span>
+                      <b>{num(item.count)}</b>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="live-note">{L.noHaram}</p>
+              )}
+            </div>
+          )}
         </section>
       </div>
 
       <section className="live-panel">
-        <h2>{L.speedTitle}</h2>
-        {metrics.length >= 2 ? (
+        <h2>{L.bloomTitle}</h2>
+        {bloomPoints.length >= 2 ? (
           <div className="spark-wrap">
-            <Sparkline rows={metrics} keys={['input_rows_per_second', 'processed_rows_per_second']} label={L.speedTitle} />
+            <p className="live-sub" dir="ltr">
+              {clock(bloomPoints[0].time)} – {clock(bloomPoints[bloomPoints.length - 1].time)}
+            </p>
+            <Sparkline rows={bloomPoints} keys={['exact', 'avoided']} label={L.bloomTitle} />
             <ul className="live-legend">
-              <li><i className="sw s0" aria-hidden="true" />{L.input}</li>
-              <li><i className="sw s1" aria-hidden="true" />{L.processed}</li>
+              <li><i className="sw s0" aria-hidden="true" />{L.exactLookups}</li>
+              <li><i className="sw s1" aria-hidden="true" />{L.avoidedLookups}</li>
             </ul>
           </div>
-        ) : <p className="live-note">{snap ? (metrics.length ? L.needMore : L.noMetrics) : '…'}</p>}
+        ) : (
+          <p className="live-note">
+            {snap ? (bloomPoints.length ? L.needMore : L.noBloom) : '…'}
+          </p>
+        )}
       </section>
     </main>
   );
