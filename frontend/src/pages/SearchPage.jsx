@@ -96,7 +96,7 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
 
               <div className="try">
                 <span>{t.tryLabel}</span>
-                {['6111111000028', 'gelatin', 'E120', 'chickpeas'].map((ex) => (
+                {['0000790110040', 'gelatin', 'E120', 'chickpeas'].map((ex) => (
                   <button key={ex} type="button" className="example" dir="ltr" onClick={() => pick(ex)}>{ex}</button>
                 ))}
               </div>
