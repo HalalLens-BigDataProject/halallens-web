@@ -7,15 +7,26 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const es = new Client({ node: process.env.ES_URL || 'http://localhost:9200' });
+const es = new Client({
+  node: process.env.ES_URL || 'http://localhost:9200',
+});
 
-// Search fields and boosts in one place: change here if the Elasticsearch mapping changes.
-const SEARCH_FIELDS = ['product_name^3', 'brands^2', 'ingredients'];
+const PRODUCTS_INDEX = process.env.PRODUCTS_INDEX || 'products-v4';
+const SEARCH_FIELDS = ['product_name^3', 'brand^2', 'ingredients'];
+
+function toApiProduct(product) {
+  return {
+    ...product,
+    brands: product.brand ?? product.brands ?? null,
+    status: product.halal_status?.toLowerCase() ?? product.status ?? null,
+  };
+}
 
 app.get('/api/health', async (req, res) => {
   try {
     const info = await es.info();
-    const count = await es.count({ index: 'products' });
+    const count = await es.count({ index: PRODUCTS_INDEX });
+
     res.json({
       status: 'ok',
       elasticsearch: info.version.number,
@@ -27,18 +38,21 @@ app.get('/api/health', async (req, res) => {
 });
 
 app.get('/api/search', async (req, res) => {
-  const q = (req.query.q || '').trim();
-  const status = req.query.status;
-  const size = Math.min(parseInt(req.query.size, 10) || 10, 50);
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const status = typeof req.query.status === 'string'
+    ? req.query.status.trim().toUpperCase()
+    : '';
+  const size = Math.max(1, Math.min(parseInt(req.query.size, 10) || 10, 50));
 
   if (!q) {
     return res.status(400).json({ error: 'Missing query parameter q' });
   }
 
   try {
-    const filter = status ? [{ term: { status } }] : [];
+    const filter = status ? [{ term: { halal_status: status } }] : [];
+
     const result = await es.search({
-      index: 'products',
+      index: PRODUCTS_INDEX,
       size,
       query: {
         bool: {
@@ -59,13 +73,17 @@ app.get('/api/search', async (req, res) => {
       },
     });
 
-    const hits = result.hits.hits.map((h) => ({
-      score: h._score,
-      ...h._source,
-      highlight: h.highlight || {},
+    const hits = result.hits.hits.map((hit) => ({
+      score: hit._score,
+      ...toApiProduct(hit._source),
+      highlight: hit.highlight || {},
     }));
 
-    res.json({ total: result.hits.total.value, count: hits.length, hits });
+    res.json({
+      total: result.hits.total.value,
+      count: hits.length,
+      hits,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -80,34 +98,37 @@ app.get('/api/products/:barcode', async (req, res) => {
 
   try {
     const result = await es.search({
-      index: 'products',
+      index: PRODUCTS_INDEX,
       size: 1,
       query: { term: { barcode } },
     });
 
-    if (result.hits.hits.length === 0) {
+    const hit = result.hits.hits[0];
+
+    if (!hit) {
       return res.status(404).json({ error: 'Product not found', barcode });
     }
 
-    res.json(result.hits.hits[0]._source);
+    res.json(toApiProduct(hit._source));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Live snapshot for the /live page: totals, latest products, throughput and top flagged ingredients.
-// Each section is read separately, so one missing index does not break the others.
+// Read each Live section separately so a missing index affects only that section.
 app.get('/api/live', async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
   const [products, metrics, flagged] = await Promise.allSettled([
     es.search({
-      index: 'products',
+      index: PRODUCTS_INDEX,
       size: 10,
       track_total_hits: true,
       sort: [{ event_time: { order: 'desc', unmapped_type: 'date' } }],
-      _source: ['barcode', 'product_name', 'brands', 'status', 'event_time'],
-      aggs: { by_status: { terms: { field: 'status', size: 10 } } },
+      _source: ['barcode', 'product_name', 'brand', 'halal_status', 'event_time'],
+      aggs: {
+        by_status: { terms: { field: 'halal_status', size: 10 } },
+      },
     }),
     es.search({
       index: 'pipeline-metrics',
@@ -117,7 +138,6 @@ app.get('/api/live', async (req, res) => {
     es.search({
       index: 'flagged-ingredients-5m',
       size: 30,
-      // Rows of kind "unknown" are ingredients the knowledge base does not know; they are not "flagged".
       query: { bool: { must_not: [{ term: { kind: 'unknown' } }] } },
       sort: [
         { window_start: { order: 'desc', unmapped_type: 'date' } },
@@ -127,37 +147,54 @@ app.get('/api/live', async (req, res) => {
   ]);
 
   const errors = {};
-  const out = { updated_at: new Date().toISOString(), products: null, metrics: [], flagged: null, errors };
+  const out = {
+    updated_at: new Date().toISOString(),
+    products: null,
+    metrics: [],
+    flagged: null,
+    errors,
+  };
 
   if (products.status === 'fulfilled') {
     const byStatus = {};
-    for (const b of products.value.aggregations?.by_status?.buckets || []) byStatus[b.key] = b.doc_count;
+
+    for (const bucket of products.value.aggregations?.by_status?.buckets || []) {
+      byStatus[bucket.key.toLowerCase()] = bucket.doc_count;
+    }
+
     out.products = {
       total: products.value.hits.total.value,
       byStatus,
-      latest: products.value.hits.hits.map((h) => h._source),
+      latest: products.value.hits.hits.map((hit) => toApiProduct(hit._source)),
     };
   } else {
     errors.products = products.reason.message;
   }
 
   if (metrics.status === 'fulfilled') {
-    out.metrics = metrics.value.hits.hits.map((h) => h._source).reverse();
+    out.metrics = metrics.value.hits.hits.map((hit) => hit._source).reverse();
   } else {
     errors.metrics = metrics.reason.message;
   }
 
   if (flagged.status === 'fulfilled') {
-    const rows = flagged.value.hits.hits.map((h) => h._source);
+    const rows = flagged.value.hits.hits.map((hit) => hit._source);
+
     if (rows.length) {
-      const latest = rows[0].window_start;
+      const latest = rows[0];
+
       out.flagged = {
-        window_start: rows[0].window_start,
-        window_end: rows[0].window_end,
+        window_start: latest.window_start,
+        window_end: latest.window_end,
         items: rows
-          .filter((r) => r.window_start === latest)
+          .filter((row) => row.window_start === latest.window_start)
           .slice(0, 5)
-          .map((r) => ({ ingredient: r.ingredient, status: r.status ?? null, kind: r.kind ?? null, count: r.count })),
+          .map((row) => ({
+            ingredient: row.ingredient,
+            status: row.status ?? null,
+            kind: row.kind ?? null,
+            count: row.count,
+          })),
       };
     }
   } else {

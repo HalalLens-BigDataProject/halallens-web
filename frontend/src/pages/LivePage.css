@@ -6,6 +6,7 @@
 .live .v-halal { --c: var(--ok); }
 .live .v-haram { --c: var(--bad); }
 .live .v-mushbooh { --c: var(--warn); }
+.live .v-needs_verification { --c: #94A3B8; }
 .live .v-unknown { --c: var(--unk); }
 
 .live-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .8rem 1.5rem; }
