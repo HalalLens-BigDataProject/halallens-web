@@ -1,0 +1,22 @@
+.label-upload label { font-weight: 650; }
+.label-upload textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  padding: .75rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.label-preview {
+  max-width: 100%;
+  max-height: 22rem;
+  align-self: flex-start;
+  object-fit: contain;
+  border-radius: .65rem;
+}
+.hero-upload { margin-block: .5rem; }
+.label-analysis { display: grid; gap: .65rem; }
+.label-analysis .detail-button { justify-self: start; }
+.label-analysis .detail-button:disabled { opacity: .6; cursor: not-allowed; }

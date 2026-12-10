@@ -1,0 +1,67 @@
+.hero-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .5rem; }
+.hero-actions .hero-upload { margin-block: 0; }
+
+.live { display: grid; gap: 1.1rem; }
+.live > .detail-button { justify-self: start; }
+.live .v-halal { --c: var(--ok); }
+.live .v-haram { --c: var(--bad); }
+.live .v-mushbooh { --c: var(--warn); }
+.live .v-unknown { --c: var(--unk); }
+
+.live-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .8rem 1.5rem; }
+.live-head h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); }
+.live-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; font-size: .9rem; }
+.live-state { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; }
+.live-state i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--ok); }
+.live-state.live i { animation: live-pulse 1.6s ease-out infinite; }
+.live-state.paused i { background: var(--warn); }
+.live-state.offline i { background: var(--bad); }
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
+  100% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--ok) 0%, transparent); }
+}
+
+.live-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 1.2rem; padding: 1.1rem 1.2rem; overflow-wrap: anywhere; }
+.live-panel h2 { font-size: 1.05rem; margin-bottom: .7rem; }
+.live-note { color: var(--muted); }
+
+.live-kpis { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.live-kpi { display: grid; gap: .15rem; }
+.live-kpi strong { font-family: 'Bricolage Grotesque', 'Readex Pro', sans-serif; font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+
+.live-bar { display: flex; gap: 2px; height: 1.1rem; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.live-bar .seg { background: var(--c); min-width: 4px; transition: flex-grow .5s; }
+.live-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin-top: .7rem; font-size: .9rem; }
+.live-legend i { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; background: var(--c, var(--accent)); margin-inline-end: .4rem; }
+.live-legend i.s0 { background: var(--accent); }
+.live-legend i.s1 { background: var(--ok); }
+
+.live-cols { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.live-list { display: grid; gap: .45rem; }
+.live-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+  padding: .55rem .75rem; border-radius: .8rem; border-inline-start: 4px solid var(--c, var(--unk));
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.live-list li.is-new { animation: live-new 1.8s ease-out; }
+@keyframes live-new { from { background: color-mix(in srgb, var(--accent) 45%, transparent); } }
+.live-name { display: block; font-weight: 600; }
+.live-sub { display: block; font-size: .82rem; color: var(--muted); }
+.live-side { display: grid; justify-items: end; text-align: end; flex: none; }
+.live-tag { color: var(--c, var(--unk)); font-weight: 700; font-size: .88rem; white-space: nowrap; }
+
+.live-flagged { display: grid; gap: .55rem; margin-top: .5rem; }
+.live-flagged li { display: grid; grid-template-columns: minmax(4rem, 9rem) 1fr auto; align-items: center; gap: .6rem; }
+.live-ing { font-weight: 600; }
+.live-meter { display: block; height: .7rem; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.live-meter span { display: block; height: 100%; inline-size: var(--w); background: var(--c, var(--accent)); transition: inline-size .5s; }
+
+.spark-wrap svg { display: block; width: 100%; height: auto; }
+.spark { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark.s0 { stroke: var(--accent); }
+.spark.s1 { stroke: var(--ok); }
+.spark-axis { stroke: var(--line); stroke-width: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-state.live i, .live-list li.is-new { animation: none; }
+}

@@ -1,0 +1,19 @@
+.classification-heading { margin-block: 1.5rem .75rem; }
+.classification-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+.classification-guide .card {
+  padding: .9rem 1rem;
+  border-inline-start: 3px solid var(--v);
+}
+.classification-guide dt {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 700;
+  color: var(--v);
+}
+.classification-guide dd { margin: .35rem 0 0; color: var(--muted); }
