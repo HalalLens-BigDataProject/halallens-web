@@ -56,7 +56,9 @@
 .live-ing { font-weight: 600; }
 .live-meter { display: block; height: .7rem; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .live-meter span { display: block; height: 100%; inline-size: var(--w); background: var(--c, var(--accent)); transition: inline-size .5s; }
-
+.live-haram { margin-top: 1.25rem; }
+.live-haram h3 { font-size: 1rem; margin-bottom: .55rem; }
+.live-cols { align-items: start; }
 .spark-wrap svg { display: block; width: 100%; height: auto; }
 .spark { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark.s0 { stroke: var(--accent); }

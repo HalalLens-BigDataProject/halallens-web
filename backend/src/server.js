@@ -115,11 +115,11 @@ app.get('/api/products/:barcode', async (req, res) => {
   }
 });
 
-// Read each Live section separately so a missing index affects only that section.
+// Read product and window data independently so each section can load on its own.
 app.get('/api/live', async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
-  const [products, metrics, flagged] = await Promise.allSettled([
+  const [products, flagged] = await Promise.allSettled([
     es.search({
       index: PRODUCTS_INDEX,
       size: 10,
@@ -128,12 +128,20 @@ app.get('/api/live', async (req, res) => {
       _source: ['barcode', 'product_name', 'brand', 'halal_status', 'event_time'],
       aggs: {
         by_status: { terms: { field: 'halal_status', size: 10 } },
+        exact_lookups: { sum: { field: 'exact_lookup_count' } },
+        avoided_lookups: { sum: { field: 'avoided_lookup_count' } },
+        bloom_over_time: {
+          auto_date_histogram: {
+            field: 'analyzed_at',
+            buckets: 60,
+            minimum_interval: 'minute',
+          },
+          aggs: {
+            exact: { sum: { field: 'exact_lookup_count' } },
+            avoided: { sum: { field: 'avoided_lookup_count' } },
+          },
+        },
       },
-    }),
-    es.search({
-      index: 'pipeline-metrics',
-      size: 20,
-      sort: [{ timestamp: { order: 'desc', unmapped_type: 'date' } }],
     }),
     es.search({
       index: 'flagged-ingredients-5m',
@@ -150,15 +158,16 @@ app.get('/api/live', async (req, res) => {
   const out = {
     updated_at: new Date().toISOString(),
     products: null,
-    metrics: [],
+    bloom: null,
     flagged: null,
     errors,
   };
 
   if (products.status === 'fulfilled') {
+    const aggs = products.value.aggregations;
     const byStatus = {};
 
-    for (const bucket of products.value.aggregations?.by_status?.buckets || []) {
+    for (const bucket of aggs.by_status.buckets) {
       byStatus[bucket.key.toLowerCase()] = bucket.doc_count;
     }
 
@@ -167,14 +176,19 @@ app.get('/api/live', async (req, res) => {
       byStatus,
       latest: products.value.hits.hits.map((hit) => toApiProduct(hit._source)),
     };
+
+    out.bloom = {
+      exactLookups: aggs.exact_lookups.value,
+      avoidedLookups: aggs.avoided_lookups.value,
+      interval: aggs.bloom_over_time.interval,
+      overTime: aggs.bloom_over_time.buckets.map((bucket) => ({
+        time: bucket.key_as_string,
+        exact: bucket.exact.value,
+        avoided: bucket.avoided.value,
+      })),
+    };
   } else {
     errors.products = products.reason.message;
-  }
-
-  if (metrics.status === 'fulfilled') {
-    out.metrics = metrics.value.hits.hits.map((hit) => hit._source).reverse();
-  } else {
-    errors.metrics = metrics.reason.message;
   }
 
   if (flagged.status === 'fulfilled') {
@@ -196,6 +210,27 @@ app.get('/api/live', async (req, res) => {
             count: row.count,
           })),
       };
+
+      try {
+        const haram = await es.search({
+          index: 'flagged-ingredients-5m',
+          size: 5,
+          query: {
+            bool: {
+              filter: [
+                { term: { kind: 'haram' } },
+                { term: { window_start: latest.window_start } },
+              ],
+            },
+          },
+          sort: [{ count: { order: 'desc' } }],
+          _source: ['ingredient', 'kind', 'count'],
+        });
+
+        out.flagged.haramItems = haram.hits.hits.map((hit) => hit._source);
+      } catch (err) {
+        errors.haram = err.message;
+      }
     }
   } else {
     errors.flagged = flagged.reason.message;
