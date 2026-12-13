@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { Client } = require('@elastic/elasticsearch');
+const liveMetrics = require('./liveMetrics');
+const liveFlagged = require('./liveFlagged');
 
 const app = express();
 app.use(cors());
@@ -133,7 +135,7 @@ app.get('/api/products/:barcode', async (req, res) => {
 app.get('/api/live', async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
-  const [products, flagged, metrics] = await Promise.allSettled([
+  const [products, flagged, metrics, stream] = await Promise.allSettled([
     es.search({
       index: PRODUCTS_INDEX,
       size: 10,
@@ -144,15 +146,7 @@ app.get('/api/live', async (req, res) => {
         by_status: { terms: { field: 'halal_status', size: 10 } },
       },
     }),
-    es.search({
-      index: 'flagged-ingredients-5m',
-      size: 30,
-      query: { bool: { must_not: [{ term: { kind: 'unknown' } }] } },
-      sort: [
-        { window_start: { order: 'desc', unmapped_type: 'date' } },
-        { count: { order: 'desc', unmapped_type: 'integer' } },
-      ],
-    }),
+    liveFlagged(es),
     es.search({
       index:'pipeline_metrics', size:60, sort:[{timestamp:'desc'}],
       query:{bool:{filter:[
@@ -161,6 +155,7 @@ app.get('/api/live', async (req, res) => {
         {term:{is_test_data:false}}
       ]}}
     }),
+    liveMetrics(es, PRODUCTS_INDEX, process.env.LIVE_RUN_ID?.trim()),
   ]);
 
   const errors = {};
@@ -169,6 +164,7 @@ app.get('/api/live', async (req, res) => {
     products: null,
     bloom: null,
     flagged: null,
+    stream: null,
     errors,
   };
 
@@ -193,55 +189,17 @@ app.get('/api/live', async (req, res) => {
   if (metrics.status === 'fulfilled') {
     const rows = metrics.value.hits.hits.map(h=>h._source);
     if (rows.length) out.bloom = {
+      runId: rows[0].run_id, products: rows[0].products_count,
       exactLookups:rows[0].exact_lookup_count, avoidedLookups:rows[0].avoided_lookup_count,
       overTime:rows.reverse().map(r=>({time:r.timestamp,exact:r.exact_lookup_count,avoided:r.avoided_lookup_count}))
     };
   } else errors.metrics = 'Metrics unavailable';
 
-  if (flagged.status === 'fulfilled') {
-    const rows = flagged.value.hits.hits.map((hit) => hit._source);
+  if (flagged.status === 'fulfilled') out.flagged = flagged.value;
+  else errors.flagged = 'Window results unavailable';
 
-    if (rows.length) {
-      const latest = rows[0];
-
-      out.flagged = {
-        window_start: latest.window_start,
-        window_end: latest.window_end,
-        items: rows
-          .filter((row) => row.window_start === latest.window_start)
-          .slice(0, 5)
-          .map((row) => ({
-            ingredient: row.ingredient,
-            status: row.status ?? null,
-            kind: row.kind ?? null,
-            count: row.count,
-          })),
-      };
-
-      try {
-        const haram = await es.search({
-          index: 'flagged-ingredients-5m',
-          size: 5,
-          query: {
-            bool: {
-              filter: [
-                { term: { kind: 'haram' } },
-                { term: { window_start: latest.window_start } },
-              ],
-            },
-          },
-          sort: [{ count: { order: 'desc' } }],
-          _source: ['ingredient', 'kind', 'count'],
-        });
-
-        out.flagged.haramItems = haram.hits.hits.map((hit) => hit._source);
-      } catch (err) {
-        errors.haram = err.message;
-      }
-    }
-  } else {
-    errors.flagged = flagged.reason.message;
-  }
+  if (stream.status === 'fulfilled') out.stream = stream.value;
+  else errors.stream = 'Live micro-batch metrics unavailable';
 
   res.json(out);
 });

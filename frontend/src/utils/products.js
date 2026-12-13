@@ -7,7 +7,8 @@ const ALIASES = {
   non_halal: 'haram',
 };
 
-export const VALID = ['halal', 'haram', 'mushbooh', 'needs_verification', 'unknown'];
+export const PRODUCT_STATUSES = ['halal', 'haram', 'mushbooh', 'needs_verification'];
+export const VALID = [...PRODUCT_STATUSES, 'unknown'];
 
 export function normalizeStatus(p) {
   const raw = String(p.halal_status || p.status || 'unknown').toLowerCase().trim();

@@ -15,7 +15,7 @@ npm.cmd ci
 npm.cmd start
 ```
 
-Create `.env` only on a fresh checkout. For an existing configuration, check `ES_URL`, `PRODUCTS_INDEX`, `KB_INDEX`, `RUN_ID` and `PORT` against `.env.example`. The API defaults to port 3001.
+Create `.env` only on a fresh checkout. For an existing configuration, check `ES_URL`, `PRODUCTS_INDEX`, `KB_INDEX`, `RUN_ID`, optional `LIVE_RUN_ID` and `PORT` against `.env.example`. The API defaults to port 3001.
 
 Open a second terminal from the repository root.
 
@@ -31,11 +31,11 @@ Open the URL printed by Vite. Set `VITE_API_URL` or `VITE_KIBANA_URL` if using d
 
 1. Search for `gelatin`, change the classification filter and move between pages. Search barcode `0000790110040` and expand the ingredient groups in Product Details.
 2. Upload a cropped English ingredient label. Read the image, correct the extracted text and analyze `curcumin, E100`. Both entries returned Needs Verification with references in the V5 test.
-3. Open Live Pipeline. The reference run showed 100,000 indexed products, 2,346,793 exact lookups and 527,933 avoided lookups. The Bloom cards use the configured run's latest snapshot. The latest product event timestamp shows when the newest indexed event occurred.
+3. Open Live Pipeline. The reference run showed 100,000 indexed products, 2,346,793 exact lookups and 527,933 avoided lookups. The historical section uses the snapshot selected by `RUN_ID`. Live counters cover the run with the latest eligible classification micro-batch. Set `LIVE_RUN_ID` in the backend environment and restart the API to select a specific run. The indexed product count tracks unique documents, while the streaming counters track processing events.
 
 Camera scanning depends on browser support. Manual barcode entry was verified on Windows. OCR quality depends on the image. Ingredient analysis matches names, aliases and E-numbers in the knowledge base and provides ingredient-level guidance. Product certification requires separate evidence.
 
-With the backend running, verify the integration from the repository root.
+With the backend running, check `(Invoke-RestMethod http://localhost:3001/api/live).stream` in PowerShell. Repeat after another classification micro-batch completes and check that `latest.id`, `latest.at` and the event totals have advanced. Then verify the integration from the repository root.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\check-v5.ps1
