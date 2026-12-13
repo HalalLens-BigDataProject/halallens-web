@@ -34,8 +34,6 @@
 .live-bar .seg { background: var(--c); min-width: 4px; transition: flex-grow .5s; }
 .live-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin-top: .7rem; font-size: .9rem; }
 .live-legend i { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; background: var(--c, var(--accent)); margin-inline-end: .4rem; }
-.live-legend i.s0 { background: var(--accent); }
-.live-legend i.s1 { background: var(--ok); }
 
 .live-cols { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 .live-list { display: grid; gap: .45rem; }
@@ -59,11 +57,6 @@
 .live-haram { margin-top: 1.25rem; }
 .live-haram h3 { font-size: 1rem; margin-bottom: .55rem; }
 .live-cols { align-items: start; }
-.spark-wrap svg { display: block; width: 100%; height: auto; }
-.spark { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.spark.s0 { stroke: var(--accent); }
-.spark.s1 { stroke: var(--ok); }
-.spark-axis { stroke: var(--line); stroke-width: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   .live-state.live i, .live-list li.is-new { animation: none; }

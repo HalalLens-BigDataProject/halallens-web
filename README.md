@@ -31,7 +31,7 @@ Open the URL printed by Vite. Set `VITE_API_URL` or `VITE_KIBANA_URL` if using d
 
 1. Search for `gelatin`, change the classification filter and move between pages. Search barcode `0000790110040` and expand the ingredient groups in Product Details.
 2. Upload a cropped English ingredient label. Read the image, correct the extracted text and analyze `curcumin, E100`. Both entries returned Needs Verification with references in the V5 test.
-3. Open Live Pipeline. The reference run showed 100,000 indexed products, 2,346,793 exact lookups and 527,933 avoided lookups. The Bloom cards use the configured run's latest snapshot, and the chart requires at least two snapshots. The latest product event timestamp shows when the newest indexed event occurred.
+3. Open Live Pipeline. The reference run showed 100,000 indexed products, 2,346,793 exact lookups and 527,933 avoided lookups. The Bloom cards use the configured run's latest snapshot. The latest product event timestamp shows when the newest indexed event occurred.
 
 Camera scanning depends on browser support. Manual barcode entry was verified on Windows. OCR quality depends on the image. Ingredient analysis matches names, aliases and E-numbers in the knowledge base and provides ingredient-level guidance. Product certification requires separate evidence.
 

@@ -27,9 +27,6 @@ const TEXT = {
     haramTitle: 'Top Haram Ingredients',
     noHaram: 'No haram ingredients recorded in this window.',
     noFlagged: 'No window results yet. They appear once the windowed Spark query has closed a window.',
-    bloomTitle: 'Bloom Lookups Over Time',
-    noBloom: 'No Bloom lookup data available yet.',
-    needMore: 'One snapshot recorded. A trend requires at least two.',
     unavailable: 'Data unavailable for this section.',
   },
   ar: {
@@ -53,9 +50,6 @@ const TEXT = {
     haramTitle: 'أكثر المكوّنات الحرام تكرارًا',
     noHaram: 'لا توجد مكوّنات مصنّفة حرام في هذه النافذة.',
     noFlagged: 'لا توجد نتائج نوافذ بعد. تظهر عندما يغلق استعلام Spark نافذة.',
-    bloomTitle: 'عمليات البحث عبر الوقت',
-    noBloom: 'لا توجد بيانات Bloom بعد.',
-    needMore: 'تتوفر لقطة واحدة. يحتاج الرسم إلى لقطتين على الأقل.',
     unavailable: 'البيانات غير متوفرة لهذا القسم.',
   },
 };
@@ -71,38 +65,6 @@ function clock(value) {
 
 function productKey(p) {
   return p.barcode + '|' + p.event_time;
-}
-
-function Sparkline({ rows, keys, label }) {
-  const w = 320;
-  const h = 96;
-  const pad = 6;
-  const max = Math.max(1, ...rows.flatMap((row) => keys.map((key) => Number(row[key]) || 0)));
-  const firstTime = Date.parse(rows[0].time);
-  const duration = Date.parse(rows[rows.length - 1].time) - firstTime;
-
-  const x = (row, index) => {
-    const fraction = duration > 0
-      ? (Date.parse(row.time) - firstTime) / duration
-      : index / (rows.length - 1);
-
-    return pad + fraction * (w - 2 * pad);
-  };
-
-  const y = (value) => h - pad - (value / max) * (h - 2 * pad);
-
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>
-      <line x1={pad} x2={w - pad} y1={h - pad} y2={h - pad} className="spark-axis" />
-      {keys.map((key, index) => (
-        <polyline
-          key={key}
-          className={'spark s' + index}
-          points={rows.map((row, i) => `${x(row, i)},${y(Number(row[key]) || 0)}`).join(' ')}
-        />
-      ))}
-    </svg>
-  );
 }
 
 export default function LivePage({ lang, t, onBack }) {
@@ -151,7 +113,6 @@ export default function LivePage({ lang, t, onBack }) {
   const total = products?.total ?? null;
   const share = total ? Math.round((((byStatus.haram || 0) + (byStatus.mushbooh || 0)) * 100) / total) : null;
   const bloom = snap?.bloom;
-  const bloomPoints = bloom?.overTime ?? [];
   const flagged = snap?.flagged;
   const topCount = Math.max(1, ...(flagged?.items || []).map((item) => item.count || 0));
   const haramItems = flagged?.haramItems ?? [];
@@ -285,25 +246,6 @@ export default function LivePage({ lang, t, onBack }) {
         </section>
       </div>
 
-      <section className="live-panel">
-        <h2>{L.bloomTitle}</h2>
-        {bloomPoints.length >= 2 ? (
-          <div className="spark-wrap">
-            <p className="live-sub" dir="ltr">
-              {clock(bloomPoints[0].time)} – {clock(bloomPoints[bloomPoints.length - 1].time)}
-            </p>
-            <Sparkline rows={bloomPoints} keys={['exact', 'avoided']} label={L.bloomTitle} />
-            <ul className="live-legend">
-              <li><i className="sw s0" aria-hidden="true" />{L.exactLookups}</li>
-              <li><i className="sw s1" aria-hidden="true" />{L.avoidedLookups}</li>
-            </ul>
-          </div>
-        ) : (
-          <p className="live-note">
-            {snap ? (bloomPoints.length ? L.needMore : L.noBloom) : '…'}
-          </p>
-        )}
-      </section>
     </main>
   );
 }
