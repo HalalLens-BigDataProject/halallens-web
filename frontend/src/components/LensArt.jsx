@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function LensArt() {
   return (
     <div className="lens" aria-hidden="true">

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchLive } from '../api/live.js';
 import { normalizeStatus, VALID as STATUSES } from '../utils/products.js';
 import './LivePage.css';
@@ -9,13 +9,13 @@ const TEXT = {
   en: {
     title: 'Live pipeline',
     sub: 'Refreshes every 3 seconds from Elasticsearch.',
-    live: 'Live',
+    live: 'Connected',
     paused: 'Paused',
     offline: 'Reconnecting…',
     updated: 'Updated',
     pause: 'Pause',
     resume: 'Resume',
-    kTotal: 'Products processed',
+    kTotal: 'Indexed products',
     exactLookups: 'Exact lookups',
     avoidedLookups: 'Avoided lookups',
     kShare: 'Haram + mushbooh share',
@@ -29,19 +29,19 @@ const TEXT = {
     noFlagged: 'No window results yet. They appear once the windowed Spark query has closed a window.',
     bloomTitle: 'Bloom Lookups Over Time',
     noBloom: 'No Bloom lookup data available yet.',
-    needMore: 'Waiting for more time intervals…',
+    needMore: 'One snapshot recorded. A trend requires at least two.',
     unavailable: 'Data unavailable for this section.',
   },
   ar: {
     title: 'مراقبة مباشرة',
     sub: 'يتحدّث كل 3 ثوانٍ من Elasticsearch.',
-    live: 'مباشر',
+    live: 'متصل',
     paused: 'متوقف مؤقتًا',
     offline: 'جارٍ إعادة الاتصال…',
     updated: 'آخر تحديث',
     pause: 'إيقاف مؤقت',
     resume: 'متابعة',
-    kTotal: 'المنتجات المعالجة',
+    kTotal: 'المنتجات المفهرسة',
     exactLookups: 'عمليات البحث الفعلية',
     avoidedLookups: 'عمليات البحث التي تم تجنّبها',
     kShare: 'نسبة حرام + مشبوه',
@@ -55,7 +55,7 @@ const TEXT = {
     noFlagged: 'لا توجد نتائج نوافذ بعد. تظهر عندما يغلق استعلام Spark نافذة.',
     bloomTitle: 'عمليات البحث عبر الوقت',
     noBloom: 'لا توجد بيانات Bloom بعد.',
-    needMore: 'بانتظار فترات زمنية إضافية…',
+    needMore: 'تتوفر لقطة واحدة. يحتاج الرسم إلى لقطتين على الأقل.',
     unavailable: 'البيانات غير متوفرة لهذا القسم.',
   },
 };
@@ -131,7 +131,7 @@ export default function LivePage({ lang, t, onBack }) {
           setFresh(before ? new Set(keys.filter((key) => !before.has(key))) : new Set());
           seen.current = new Set(keys);
           setSnap(data);
-          setOnline(true);
+          setOnline(Boolean(data.products || data.flagged || data.bloom));
         } catch {
           if (!cancelled) setOnline(false);
         }
@@ -178,6 +178,8 @@ export default function LivePage({ lang, t, onBack }) {
         </div>
       </header>
 
+      {snap && Object.keys(snap.errors || {}).length > 0 && <p role="alert">{L.unavailable} {Object.keys(snap.errors).join(', ')}</p>}
+      {products?.latest?.[0]?.event_time && <p>{lang === 'ar' ? 'آخر حدث منتج' : 'Latest product event'} · {new Date(products.latest[0].event_time).toLocaleString()}</p>}
       <section className="live-kpis">
         <div className="live-panel live-kpi">
           <span className="muted">{L.kTotal}</span>

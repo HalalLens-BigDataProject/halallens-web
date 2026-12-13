@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import SiteHeader from './components/SiteHeader.jsx';
 import SearchPage from './pages/SearchPage.jsx';
 import UploadLabelPage from './pages/UploadLabelPage.jsx';
