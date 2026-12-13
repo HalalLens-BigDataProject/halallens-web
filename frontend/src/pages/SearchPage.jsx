@@ -1,3 +1,4 @@
+import DashboardGallery from '../components/DashboardGallery.jsx';
 import { useMemo, useState } from 'react';
 import HowItWorks from '../components/HowItWorks.jsx';
 import CameraModal from '../components/CameraModal.jsx';
@@ -96,6 +97,7 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
                 <button type="button" className="ghost hero-upload" onClick={onLive}>
                   {lang === 'ar' ? 'مراقبة مباشرة' : 'Live pipeline'}
                 </button>
+                <DashboardGallery ar={ar} />
               </div>
 
               <p className="detect" aria-live="polite">
