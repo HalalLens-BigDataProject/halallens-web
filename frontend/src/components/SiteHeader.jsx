@@ -1,4 +1,3 @@
-import React from 'react';
 import { THEMES } from '../config/preferences.js';
 
 export default function SiteHeader({ lang, setLang, theme, setTheme, t }) {

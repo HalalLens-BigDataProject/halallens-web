@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import HowItWorks from '../components/HowItWorks.jsx';
 import CameraModal from '../components/CameraModal.jsx';
 import LensArt from '../components/LensArt.jsx';
@@ -7,8 +7,8 @@ import Seal from '../components/Seal.jsx';
 import { fetchProducts } from '../api/products.js';
 import { normalizeStatus, VALID } from '../utils/products.js';
 
-const kibanaUrl = import.meta.env.VITE_KIBANA_URL || 'http://localhost:5601';
-
+const kibanaUrl = import.meta.env.VITE_KIBANA_URL || 'http://localhost:5602/app/dashboards';
+const EMPTY_PRODUCTS = [];
 export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive }) {
   const [query, setQuery] = useState('');
   const [result, setResult] = useState({ state: 'idle' });
@@ -18,7 +18,7 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
   const isBarcode = /^\d{8,14}$/.test(query.trim());
   const looksNumeric = /^\d+$/.test(query.trim());
 
-  async function run(raw) {
+  async function run(raw, selected = 'all', page = 1, navigate = false) {
     const value = String(raw).trim();
     if (!value || result.state === 'loading') return;
     const barcode = /^\d{8,14}$/.test(value);
@@ -26,14 +26,15 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
       setResult({ state: 'error', message: t.badBarcode });
       return;
     }
-    setFilter('all');
+    setFilter(selected);
     setResult({ state: 'loading' });
     try {
-      const response = await fetchProducts(value, barcode);
+      const response = await fetchProducts(value, barcode, selected, page);
       if (barcode && response.status === 404) return setResult({ state: 'success', products: [], total: 0 });
       if (!response.ok) throw new Error(t.unavailable);
       const data = await response.json();
-      setResult({ state: 'success', products: barcode ? [data] : data.hits, total: barcode ? 1 : data.total });
+      setResult({ state: 'success', value, barcode, page, counts:data.counts, products: barcode ? [data] : data.hits, total: barcode ? 1 : data.total });
+      if (navigate) requestAnimationFrame(() => document.querySelector('.results-head')?.focus());
     } catch (error) {
       setResult({ state: 'error', message: error instanceof TypeError ? t.offline : error.message });
     }
@@ -49,16 +50,23 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
     run(value);
   }
 
-  const products = result.state === 'success' ? result.products : [];
+  const products = result.state === 'success'
+    ? result.products
+    : EMPTY_PRODUCTS;
   const counts = useMemo(() => {
+    if (result.counts) return result.counts;
     const c = {
       all: products.length,
       ...Object.fromEntries(VALID.map((status) => [status, 0])),
     };
     products.forEach((p) => { c[normalizeStatus(p)] += 1; });
     return c;
-  }, [products]);
+  }, [products, result.counts]);
   const shown = filter === 'all' ? products : products.filter((p) => normalizeStatus(p) === filter);
+  const ar = lang === 'ar';
+  const pages = Math.ceil(Math.min(10000,result.total || 0)/10);
+  const start = (result.page-1)*10;
+  const go = page => run(result.value, filter, page, true);
   const loading = result.state === 'loading';
 
   return (
@@ -110,15 +118,15 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
           {result.state === 'error' && <p className="notice err">{result.message}</p>}
           {result.state === 'success' && (products.length ? (
             <>
-              <div className="results-head">
+              <div className="results-head" tabIndex={-1}>
                 <div>
                   <h2>{t.results}</h2>
-                  <p className="muted">{t.showing(products.length, result.total)}</p>
+                  <p className="muted">{pages < 2 ? t.showing(products.length, result.total) : <><bdi dir="ltr">{start+1}–{start+products.length}</bdi> {ar?'من':'of'} {result.total}</>}</p>
                 </div>
-                {products.length > 1 && (
+                {counts.all > 1 && (
                   <div className="filters" role="group">
                     {['all', ...VALID].filter((k) => k === 'all' || counts[k] > 0).map((k) => (
-                      <button key={k} type="button" className={'f-' + k + (filter === k ? ' on' : '')} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                      <button key={k} type="button" className={'f-' + k + (filter === k ? ' on' : '')} aria-pressed={filter === k} onClick={() => run(result.value, k)}>
                         {k === 'all' ? t.all : t.verdict[k]} <span>{counts[k]}</span>
                       </button>
                     ))}
@@ -129,6 +137,12 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
                 {shown.map((p, i) => <ProductCard key={p.product_id || p.barcode + '-' + i} product={p} t={t} lang={lang}
                   onDetails={(event) => onSelect(p, event.currentTarget)} />)}
               </div>
+              {pages > 1 && <nav aria-label={ar?'صفحات النتائج':'Search pages'} style={{display:'flex',gap:'1rem',alignItems:'center',justifyContent:'center',flexWrap:'wrap',marginBlock:'1.5rem'}}>
+                <button className="detail-button" disabled={result.page===1} onClick={()=>go(result.page-1)}>{ar?'السابق':'Previous'}</button>
+                <span>{ar?'صفحة':'Page'} {result.page} {ar?'من':'of'} {pages}</span>
+                <button className="detail-button" disabled={result.page===pages} onClick={()=>go(result.page+1)}>{ar?'التالي':'Next'}</button>
+              </nav>}
+              {result.total>10000 && <p>{ar?'ضيّقي البحث لرؤية نتائج بعد أول 10,000.':'Refine your search to see beyond the first 10,000 matches.'}</p>}
               <p className="disclaimer">{t.disclaimer}</p>
             </>
           ) : (

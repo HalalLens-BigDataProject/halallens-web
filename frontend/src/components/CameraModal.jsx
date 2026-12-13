@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export default function CameraModal({ t, onClose, onCode }) {
   const videoRef = useRef(null);

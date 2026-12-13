@@ -8,10 +8,10 @@ app.use(cors());
 app.use(express.json());
 
 const es = new Client({
-  node: process.env.ES_URL || 'http://localhost:9200',
+  node: process.env.ES_URL || 'http://localhost:9201',
 });
 
-const PRODUCTS_INDEX = process.env.PRODUCTS_INDEX || 'products-v4';
+const PRODUCTS_INDEX = process.env.PRODUCTS_INDEX || 'products-v5';
 const SEARCH_FIELDS = ['product_name^3', 'brand^2', 'ingredients'];
 
 function toApiProduct(product) {
@@ -22,6 +22,8 @@ function toApiProduct(product) {
   };
 }
 
+app.post('/api/analysis', require('./lookup')(es));
+
 app.get('/api/health', async (req, res) => {
   try {
     const info = await es.info();
@@ -30,7 +32,7 @@ app.get('/api/health', async (req, res) => {
     res.json({
       status: 'ok',
       elasticsearch: info.version.number,
-      products: count.count,
+      products: count.count, index: PRODUCTS_INDEX,
     });
   } catch (err) {
     res.status(500).json({ status: 'error', message: err.message });
@@ -44,6 +46,9 @@ app.get('/api/search', async (req, res) => {
     : '';
   const size = Math.max(1, Math.min(parseInt(req.query.size, 10) || 10, 50));
 
+  const page = Number(req.query.page ?? 1);
+  if (!Number.isSafeInteger(page) || page < 1 || page * size > 10000)
+    return res.status(400).json({error:'Invalid page'});
   if (!q) {
     return res.status(400).json({ error: 'Missing query parameter q' });
   }
@@ -53,7 +58,8 @@ app.get('/api/search', async (req, res) => {
 
     const result = await es.search({
       index: PRODUCTS_INDEX,
-      size,
+      size, from:(page-1)*size, track_total_hits:true,
+      sort: [{_score:"desc"},{barcode:"asc"}],
       query: {
         bool: {
           must: {
@@ -63,9 +69,11 @@ app.get('/api/search', async (req, res) => {
               fuzziness: 'AUTO',
             },
           },
-          filter,
+
         },
       },
+      post_filter: filter.length ? {bool:{filter}} : undefined,
+      aggs: {statuses:{terms:{field:'halal_status',size:10}}},
       highlight: {
         pre_tags: ['<mark>'],
         post_tags: ['</mark>'],
@@ -79,7 +87,13 @@ app.get('/api/search', async (req, res) => {
       highlight: hit.highlight || {},
     }));
 
+    const counts = {all:0};
+    for (const bucket of result.aggregations.statuses.buckets) {
+      counts[bucket.key.toLowerCase()] = bucket.doc_count;
+      counts.all += bucket.doc_count;
+    }
     res.json({
+      counts, page, size,
       total: result.hits.total.value,
       count: hits.length,
       hits,
@@ -119,7 +133,7 @@ app.get('/api/products/:barcode', async (req, res) => {
 app.get('/api/live', async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
-  const [products, flagged] = await Promise.allSettled([
+  const [products, flagged, metrics] = await Promise.allSettled([
     es.search({
       index: PRODUCTS_INDEX,
       size: 10,
@@ -128,19 +142,6 @@ app.get('/api/live', async (req, res) => {
       _source: ['barcode', 'product_name', 'brand', 'halal_status', 'event_time'],
       aggs: {
         by_status: { terms: { field: 'halal_status', size: 10 } },
-        exact_lookups: { sum: { field: 'exact_lookup_count' } },
-        avoided_lookups: { sum: { field: 'avoided_lookup_count' } },
-        bloom_over_time: {
-          auto_date_histogram: {
-            field: 'analyzed_at',
-            buckets: 60,
-            minimum_interval: 'minute',
-          },
-          aggs: {
-            exact: { sum: { field: 'exact_lookup_count' } },
-            avoided: { sum: { field: 'avoided_lookup_count' } },
-          },
-        },
       },
     }),
     es.search({
@@ -151,6 +152,14 @@ app.get('/api/live', async (req, res) => {
         { window_start: { order: 'desc', unmapped_type: 'date' } },
         { count: { order: 'desc', unmapped_type: 'integer' } },
       ],
+    }),
+    es.search({
+      index:'pipeline_metrics', size:60, sort:[{timestamp:'desc'}],
+      query:{bool:{filter:[
+        {term:{metric_type:'dataset_snapshot'}},
+        {term:{run_id:process.env.RUN_ID || 'v5-dataset-100k'}},
+        {term:{is_test_data:false}}
+      ]}}
     }),
   ]);
 
@@ -177,19 +186,17 @@ app.get('/api/live', async (req, res) => {
       latest: products.value.hits.hits.map((hit) => toApiProduct(hit._source)),
     };
 
-    out.bloom = {
-      exactLookups: aggs.exact_lookups.value,
-      avoidedLookups: aggs.avoided_lookups.value,
-      interval: aggs.bloom_over_time.interval,
-      overTime: aggs.bloom_over_time.buckets.map((bucket) => ({
-        time: bucket.key_as_string,
-        exact: bucket.exact.value,
-        avoided: bucket.avoided.value,
-      })),
-    };
   } else {
     errors.products = products.reason.message;
   }
+
+  if (metrics.status === 'fulfilled') {
+    const rows = metrics.value.hits.hits.map(h=>h._source);
+    if (rows.length) out.bloom = {
+      exactLookups:rows[0].exact_lookup_count, avoidedLookups:rows[0].avoided_lookup_count,
+      overTime:rows.reverse().map(r=>({time:r.timestamp,exact:r.exact_lookup_count,avoided:r.avoided_lookup_count}))
+    };
+  } else errors.metrics = 'Metrics unavailable';
 
   if (flagged.status === 'fulfilled') {
     const rows = flagged.value.hits.hits.map((hit) => hit._source);

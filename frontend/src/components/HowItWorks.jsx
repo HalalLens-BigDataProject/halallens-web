@@ -1,4 +1,3 @@
-import React from 'react';
 import Seal from './Seal.jsx';
 import { VALID } from '../utils/products.js';
 import './HowItWorks.css';

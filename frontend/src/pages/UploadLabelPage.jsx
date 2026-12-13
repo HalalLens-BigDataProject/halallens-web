@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { analyzeIngredients } from '../api/analysis.js';
 import { readLabel } from '../utils/readLabel.js';
 import './UploadLabelPage.css';
@@ -34,27 +34,31 @@ export default function UploadLabelPage({ lang, onBack }) {
 
   useEffect(() => { heading.current?.focus(); }, []);
   useEffect(() => {
-    if (!file) {
-      setPreview('');
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    return () => {
+      if (preview) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
 
   function chooseImage(event) {
     const nextFile = event.target.files[0];
     if (!nextFile) return;
+
+    updateIngredients('');
     setOcrMessage(null);
+
     if (!/^image\/(png|jpeg|webp)$/.test(nextFile.type)) {
       setFile(null);
+      setPreview('');
       setError(true);
       event.target.value = '';
       return;
     }
+
     setError(false);
     setFile(nextFile);
+    setPreview(URL.createObjectURL(nextFile));
   }
 
   async function recognizeImage() {
@@ -103,20 +107,28 @@ export default function UploadLabelPage({ lang, onBack }) {
           <div role="status">{ocrMessage && messages[ocrMessage]}</div>
           <form className="label-analysis" onSubmit={submitAnalysis}>
             <label htmlFor="label-ingredients">{ar ? 'نص المكونات' : 'Ingredient text'}</label>
-            <textarea id="label-ingredients" rows={5} readOnly={reading || analyzing} value={ingredients}
+            <textarea id="label-ingredients" rows={5} maxLength={6000} readOnly={reading || analyzing} value={ingredients}
               onChange={(event) => updateIngredients(event.target.value)}
               placeholder={ar ? 'اكتبي المكونات من الصورة' : 'Type the ingredients from the image'} />
-            <p>{ar ? 'وضع تجريبي لعرض مسار التحليل.' : 'Demo mode for previewing the analysis workflow.'}</p>
+            <p>{ar ? 'افصلي المكونات بفواصل أو أسطر. الفحص لكل مكوّن على حدة ولا يُعد شهادة للمنتج.' : 'Separate ingredients with commas or new lines. Exact matches only. This does not certify the product.'}</p>
             <button type="submit" className="detail-button" disabled={!ingredients.trim() || reading || analyzing}>
               {ar ? 'حلّلي المكونات' : 'Analyze ingredients'}
             </button>
             <div role="status">
-              {analyzing && <p>{ar ? 'قيد التحليل التجريبي…' : 'Running demo analysis…'}</p>}
-              {analysis.state === 'error' && <p>{ar ? 'تعذّر تجهيز النص. اكتبي مكوّنًا واحدًا على الأقل.' : 'Could not prepare the text. Enter at least one ingredient.'}</p>}
+              {analyzing && <p>{ar ? 'جاري فحص المكونات…' : 'Checking ingredients…'}</p>}
+              {analysis.state === 'error' && <p>{ar ? 'تعذر الفحص. تحققي من الاتصال وأدخلي من 1 إلى 100 مكوّن.' : 'Check your connection and enter 1–100 ingredients.'}</p>}
               {analysis.state === 'success' && (
                 <section className="why">
-                  <h2>{ar ? 'نتيجة تجريبية' : 'Demo result'}</h2>
-                  <p>{ar ? 'التصنيف غير محدد. بانتظار ربط خدمة التحليل.' : 'Unknown classification. Analysis service integration is pending.'}</p>
+                  <h2>{ar ? 'نتائج قاعدة المعرفة' : 'Knowledge base results'}</h2>
+                  <ul>{analysis.result.items.map(item => (
+                    <li key={item.name}>
+                      <bdi>{item.name}{item.canonical && item.canonical !== item.name && ' · ' + item.canonical}</bdi>
+                      {' — '}<strong>{ar ? ({halal:'حلال',haram:'حرام',mushbooh:'مشبوه',needs_verification:'يحتاج إلى تحقق'})[item.status] || 'غير معروف' : item.status.replaceAll('_',' ')}</strong>
+                      {item.reason && <p dir="auto">{item.reason}</p>}
+                      {item.evidence?.filter(e=>/^https?:\/\//i.test(e?.url)).map((e,i)=>
+                        <p key={i}><a href={e.url} target="_blank" rel="noreferrer">{e.title || e.source || e.url}</a></p>)}
+                    </li>
+                  ))}</ul>
                 </section>
               )}
             </div>

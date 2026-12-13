@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function Seal({ status, size = 64 }) {
   const mark = {
     halal: <path d="M20 33l8 8 16-18" />,
