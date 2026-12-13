@@ -1,25 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchLive } from '../api/live.js';
-import { normalizeStatus, VALID as STATUSES } from '../utils/products.js';
+import { normalizeStatus, PRODUCT_STATUSES } from '../utils/products.js';
 import './LivePage.css';
 
 const POLL_MS = 3000;
+const RECENT_ACTIVITY_MS = 60_000;
 
 const TEXT = {
   en: {
     title: 'Live pipeline',
     sub: 'Refreshes every 3 seconds from Elasticsearch.',
-    live: 'Connected',
+    live: 'API connected',
+    connecting: 'Connecting…',
+    streaming: 'Live classification',
+    active: 'Recent activity',
+    idle: 'Idle',
+    noData: 'No live data',
+    processed: 'Processed events',
+    classified: 'Classified events',
+    indexed: 'Indexed events',
+    candidates: 'Candidate queries',
+    falsePositives: 'Bloom false positives',
+    lookupReduction: 'Lookup reduction',
+    falsePositiveRate: 'False positive rate',
+    batches: 'Completed batches',
+    lastActivity: 'Last activity',
+    batch: 'Batch',
+    duration: 'Duration',
+    rate: 'Events/s',
+    recent: 'Recent micro-batches',
+    historical: 'Historical benchmark',
     paused: 'Paused',
-    offline: 'Reconnecting…',
+    offline: 'Disconnected',
     updated: 'Updated',
     pause: 'Pause',
     resume: 'Resume',
-    kTotal: 'Indexed products',
+    kTotal: 'Unique indexed products',
     exactLookups: 'Exact lookups',
     avoidedLookups: 'Avoided lookups',
     kShare: 'Haram + mushbooh share',
-    distTitle: 'Classification so far',
+    distTitle: 'Indexed product classifications',
     latestTitle: 'Latest classified products',
     noProducts: 'No products yet.',
     flaggedTitle: 'Top flagged ingredients',
@@ -32,17 +52,36 @@ const TEXT = {
   ar: {
     title: 'مراقبة مباشرة',
     sub: 'يتحدّث كل 3 ثوانٍ من Elasticsearch.',
-    live: 'متصل',
+    live: 'اتصال الويب متاح',
+    connecting: 'جارٍ الاتصال…',
+    streaming: 'التصنيف بالبث المباشر',
+    active: 'نشاط حديث',
+    idle: 'خامل',
+    noData: 'لا توجد بيانات بث',
+    processed: 'الأحداث المعالَجة',
+    classified: 'الأحداث المصنّفة',
+    indexed: 'الأحداث المفهرسة',
+    candidates: 'عمليات البحث المرشّحة',
+    falsePositives: 'إيجابيات Bloom الكاذبة',
+    lookupReduction: 'خفض عمليات البحث',
+    falsePositiveRate: 'معدل الإيجابيات الكاذبة',
+    batches: 'الدفعات المكتملة',
+    lastActivity: 'آخر نشاط',
+    batch: 'الدفعة',
+    duration: 'المدّة',
+    rate: 'أحداث/ثانية',
+    recent: 'الدفعات الأخيرة',
+    historical: 'نتائج التجربة التاريخية',
     paused: 'متوقف مؤقتًا',
-    offline: 'جارٍ إعادة الاتصال…',
+    offline: 'الاتصال منقطع',
     updated: 'آخر تحديث',
     pause: 'إيقاف مؤقت',
     resume: 'متابعة',
-    kTotal: 'المنتجات المفهرسة',
+    kTotal: 'المنتجات الفريدة المفهرسة',
     exactLookups: 'عمليات البحث الفعلية',
     avoidedLookups: 'عمليات البحث التي تم تجنّبها',
     kShare: 'نسبة حرام + مشبوه',
-    distTitle: 'التصنيفات حتى الآن',
+    distTitle: 'تصنيفات المنتجات المفهرسة',
     latestTitle: 'آخر المنتجات المصنّفة',
     noProducts: 'لا توجد منتجات بعد.',
     flaggedTitle: 'أكثر المكونات المرصودة',
@@ -67,12 +106,76 @@ function productKey(p) {
   return p.barcode + '|' + p.event_time;
 }
 
+function formatted(value, suffix = '') {
+  return Number.isFinite(value) ? num(value) + suffix : 'N/A';
+}
+
+function StreamMetrics({ stream, checkedAt, online, unavailable, L }) {
+  const latest = stream?.latest;
+  let activity = null;
+  if (online && unavailable) activity = L.unavailable;
+  else if (online && stream && !latest) activity = L.noData;
+  else if (online && latest) {
+    const age = Date.parse(checkedAt) - Date.parse(latest.at);
+    activity = age <= RECENT_ACTIVITY_MS ? L.active : L.idle;
+  }
+  const metrics = [
+    [L.processed, stream?.processed],
+    [L.classified, stream?.classified],
+    [L.indexed, stream?.indexed],
+    [L.candidates, stream?.candidates],
+    [L.exactLookups, stream?.exact],
+    [L.avoidedLookups, stream?.avoided],
+    [L.falsePositives, stream?.falsePositives],
+    [L.lookupReduction, stream?.lookupReduction, '%'],
+    [L.falsePositiveRate, stream?.falsePositiveRate, '%'],
+    [L.batches, stream?.batches],
+  ];
+
+  return (
+    <section className="live-panel">
+      <h2>{L.streaming}</h2>
+      {activity && <p role="status">{activity}</p>}
+      {stream?.runId && <p className="live-sub">Run ID <bdi>{stream.runId}</bdi></p>}
+      {latest && (
+        <>
+          <div className="live-kpis">
+            {metrics.map(([label, value, suffix]) => (
+              <div className="live-panel live-kpi" key={label}>
+                <span className="muted">{label}</span>
+                <strong>{formatted(value, suffix)}</strong>
+              </div>
+            ))}
+          </div>
+          <p>
+            {L.lastActivity} <bdi>{new Date(latest.at).toLocaleString()}</bdi>
+            {' · '}{L.batch} #{latest.id}
+            {' · '}{L.duration} <bdi>{formatted(latest.durationMs, ' ms')}</bdi>
+            {' · '}{L.rate} <bdi>{formatted(latest.rate)}</bdi>
+          </p>
+          <details>
+            <summary>{L.recent}</summary>
+            <ol className="live-list">
+              {[...stream.recent].reverse().map((batch) => (
+                <li key={batch.id + '|' + batch.at}>
+                  <span>{L.batch} #{batch.id} · <bdi>{clock(batch.at)}</bdi></span>
+                  <span>{L.processed} {num(batch.products)} · {L.rate} {num(batch.rate)}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function LivePage({ lang, t, onBack }) {
   const L = TEXT[lang === 'ar' ? 'ar' : 'en'];
   const heading = useRef(null);
   const seen = useRef(null);
   const [paused, setPaused] = useState(false);
-  const [online, setOnline] = useState(true);
+  const [online, setOnline] = useState(null);
   const [snap, setSnap] = useState(null);
   const [fresh, setFresh] = useState(() => new Set());
 
@@ -88,12 +191,20 @@ export default function LivePage({ lang, t, onBack }) {
         try {
           const data = await fetchLive();
           if (cancelled) return;
-          const keys = (data.products?.latest || []).map(productKey);
-          const before = seen.current;
-          setFresh(before ? new Set(keys.filter((key) => !before.has(key))) : new Set());
-          seen.current = new Set(keys);
-          setSnap(data);
-          setOnline(Boolean(data.products || data.flagged || data.bloom));
+          if (data.products) {
+            const keys = data.products.latest.map(productKey);
+            const before = seen.current;
+            setFresh(before ? new Set(keys.filter((key) => !before.has(key))) : new Set());
+            seen.current = new Set(keys);
+          }
+          setSnap((previous) => ({
+            ...data,
+            products: data.errors?.products ? previous?.products : data.products,
+            flagged: data.errors?.flagged ? previous?.flagged : data.flagged,
+            bloom: data.errors?.metrics ? previous?.bloom : data.bloom,
+            stream: data.errors?.stream ? previous?.stream : data.stream,
+          }));
+          setOnline(true);
         } catch {
           if (!cancelled) setOnline(false);
         }
@@ -117,7 +228,7 @@ export default function LivePage({ lang, t, onBack }) {
   const topCount = Math.max(1, ...(flagged?.items || []).map((item) => item.count || 0));
   const haramItems = flagged?.haramItems ?? [];
   const topHaramCount = Math.max(1, ...haramItems.map((item) => item.count));
-  const state = paused ? 'paused' : !online ? 'offline' : 'live';
+  const connection = online === null ? 'connecting' : online ? 'live' : 'offline';
 
   return (
     <main className="shell detail-page live">
@@ -131,7 +242,8 @@ export default function LivePage({ lang, t, onBack }) {
           <p className="muted">{L.sub}</p>
         </div>
         <div className="live-tools">
-          <span className={'live-state ' + state} role="status"><i aria-hidden="true" />{L[state]}</span>
+          <span className={'live-state ' + connection} role="status"><i aria-hidden="true" />{L[connection]}</span>
+          {paused && <span>{L.paused}</span>}
           {snap && <span className="muted">{L.updated} {clock(snap.updated_at)}</span>}
           <button type="button" className="detail-button" onClick={() => setPaused((p) => !p)}>
             {paused ? L.resume : L.pause}
@@ -140,19 +252,13 @@ export default function LivePage({ lang, t, onBack }) {
       </header>
 
       {snap && Object.keys(snap.errors || {}).length > 0 && <p role="alert">{L.unavailable} {Object.keys(snap.errors).join(', ')}</p>}
+      <StreamMetrics stream={snap?.stream} checkedAt={snap?.updated_at} online={online}
+        unavailable={snap?.errors?.stream} L={L} />
       {products?.latest?.[0]?.event_time && <p>{lang === 'ar' ? 'آخر حدث منتج' : 'Latest product event'} · {new Date(products.latest[0].event_time).toLocaleString()}</p>}
       <section className="live-kpis">
         <div className="live-panel live-kpi">
           <span className="muted">{L.kTotal}</span>
           <strong>{num(total)}</strong>
-        </div>
-        <div className="live-panel live-kpi">
-          <span className="muted">{L.exactLookups}</span>
-          <strong>{num(bloom?.exactLookups)}</strong>
-        </div>
-        <div className="live-panel live-kpi">
-          <span className="muted">{L.avoidedLookups}</span>
-          <strong>{num(bloom?.avoidedLookups)}</strong>
         </div>
         <div className="live-panel live-kpi">
           <span className="muted">{L.kShare}</span>
@@ -165,12 +271,12 @@ export default function LivePage({ lang, t, onBack }) {
         {products ? (
           <>
             <div className="live-bar">
-              {STATUSES.filter((s) => byStatus[s]).map((s) => (
+              {PRODUCT_STATUSES.filter((s) => byStatus[s]).map((s) => (
                 <span key={s} className={'seg v-' + s} style={{ flexGrow: byStatus[s] }} title={t.verdict[s] + ': ' + byStatus[s]} />
               ))}
             </div>
             <ul className="live-legend">
-              {STATUSES.map((s) => (
+              {PRODUCT_STATUSES.map((s) => (
                 <li key={s} className={'v-' + s}><i aria-hidden="true" />{t.verdict[s]} <b>{num(byStatus[s] || 0)}</b></li>
               ))}
             </ul>
@@ -211,7 +317,7 @@ export default function LivePage({ lang, t, onBack }) {
               <p className="live-sub" dir="ltr">{L.window}: {clock(flagged.window_start)} – {clock(flagged.window_end)}</p>
               <ol className="live-flagged">
                 {flagged.items.map((item) => (
-                  <li key={item.ingredient} className={STATUSES.includes(item.status) ? 'v-' + item.status : ''}>
+                  <li key={item.ingredient}>
                     <span className="live-ing" dir="ltr">{item.ingredient}</span>
                     <span className="live-meter"><span style={{ '--w': Math.round(((item.count || 0) * 100) / topCount) + '%' }} /></span>
                     <b>{num(item.count)}</b>
@@ -224,9 +330,7 @@ export default function LivePage({ lang, t, onBack }) {
           {flagged && (
             <div className="live-haram">
               <h3>{L.haramTitle}</h3>
-              {snap?.errors?.haram ? (
-                <p className="live-note">{L.unavailable}</p>
-              ) : haramItems.length ? (
+              {haramItems.length ? (
                 <ol className="live-flagged">
                   {haramItems.map((item) => (
                     <li key={item.ingredient} className="v-haram">
@@ -246,6 +350,16 @@ export default function LivePage({ lang, t, onBack }) {
         </section>
       </div>
 
+      {bloom && (
+        <section className="live-panel">
+          <h2>{L.historical} · <bdi>{bloom.runId}</bdi></h2>
+          <div className="live-legend">
+            <span>{L.kTotal} <b>{num(bloom.products)}</b></span>
+            <span>{L.exactLookups} <b>{num(bloom.exactLookups)}</b></span>
+            <span>{L.avoidedLookups} <b>{num(bloom.avoidedLookups)}</b></span>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

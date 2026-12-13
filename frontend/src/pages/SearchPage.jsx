@@ -6,7 +6,7 @@ import LensArt from '../components/LensArt.jsx';
 import ProductCard from '../components/ProductCard.jsx';
 import Seal from '../components/Seal.jsx';
 import { fetchProducts } from '../api/products.js';
-import { normalizeStatus, VALID } from '../utils/products.js';
+import { normalizeStatus, PRODUCT_STATUSES } from '../utils/products.js';
 
 const kibanaUrl = import.meta.env.VITE_KIBANA_URL || 'http://localhost:5602/app/dashboards';
 const EMPTY_PRODUCTS = [];
@@ -58,7 +58,7 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
     if (result.counts) return result.counts;
     const c = {
       all: products.length,
-      ...Object.fromEntries(VALID.map((status) => [status, 0])),
+      ...Object.fromEntries(PRODUCT_STATUSES.map((status) => [status, 0])),
     };
     products.forEach((p) => { c[normalizeStatus(p)] += 1; });
     return c;
@@ -127,7 +127,7 @@ export default function SearchPage({ hidden, lang, t, onSelect, onUpload, onLive
                 </div>
                 {counts.all > 1 && (
                   <div className="filters" role="group">
-                    {['all', ...VALID].filter((k) => k === 'all' || counts[k] > 0).map((k) => (
+                    {['all', ...PRODUCT_STATUSES].filter((k) => k === 'all' || counts[k] > 0).map((k) => (
                       <button key={k} type="button" className={'f-' + k + (filter === k ? ' on' : '')} aria-pressed={filter === k} onClick={() => run(result.value, k)}>
                         {k === 'all' ? t.all : t.verdict[k]} <span>{counts[k]}</span>
                       </button>

@@ -14,14 +14,8 @@
 .live-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; font-size: .9rem; }
 .live-state { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; }
 .live-state i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--ok); }
-.live-state.live i { animation: live-pulse 1.6s ease-out infinite; }
-.live-state.paused i { background: var(--warn); }
+.live-state.connecting i { background: var(--warn); }
 .live-state.offline i { background: var(--bad); }
-@keyframes live-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
-  100% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--ok) 0%, transparent); }
-}
-
 .live-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 1.2rem; padding: 1.1rem 1.2rem; overflow-wrap: anywhere; }
 .live-panel h2 { font-size: 1.05rem; margin-bottom: .7rem; }
 .live-note { color: var(--muted); }
@@ -59,5 +53,5 @@
 .live-cols { align-items: start; }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-state.live i, .live-list li.is-new { animation: none; }
+  .live-list li.is-new { animation: none; }
 }
