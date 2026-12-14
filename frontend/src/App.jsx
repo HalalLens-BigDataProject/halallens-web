@@ -53,7 +53,7 @@ export default function App() {
     <>
       <SiteHeader lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} t={t} />
       {selected && <ProductDetails product={selected} t={t} lang={lang} onBack={() => setSelected(null)} />}
-      {uploadOpen && <UploadLabelPage lang={lang} onBack={() => setUploadOpen(false)} />}
+      {uploadOpen && <UploadLabelPage lang={lang} t={t} onBack={() => setUploadOpen(false)} />}
       {liveOpen && <LivePage lang={lang} t={t} onBack={() => setLiveOpen(false)} />}
       <SearchPage hidden={awayFromSearch} lang={lang} t={t} onSelect={selectProduct} onUpload={openUpload} onLive={openLive} />
       <footer className="shell foot">HalalLens · Big Data project</footer>

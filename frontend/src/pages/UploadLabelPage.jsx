@@ -1,9 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import { analyzeIngredients } from '../api/analysis.js';
+import Seal from '../components/Seal.jsx';
 import { readLabel } from '../utils/readLabel.js';
 import './UploadLabelPage.css';
 
-export default function UploadLabelPage({ lang, onBack }) {
+function LabelVerdict({ verdict, ar, t }) {
+  const { status, ingredients } = verdict;
+  return (
+    <section className={'card product-report v-' + status}>
+      <header className="card-top">
+        <Seal status={status} size={52} />
+        <div>
+          <h2>{ar ? 'نتيجة المنتج بناءً على المكوّنات المقروءة' : 'Product result based on the ingredients read'}</h2>
+          <strong className="verdict">{t.verdict[status]}</strong>
+        </div>
+      </header>
+      <div className="card-body">
+        <section className="why">
+          <h3>{t.why}</h3>
+          <p>{t.verdictNote[status]}</p>
+          {ingredients.length > 0 && (
+            <p>
+              <bdi>{ingredients.slice(0, 3).join(ar ? '، ' : ', ')}</bdi>
+              {ingredients.length > 3 && <span> +{ingredients.length - 3}</span>}
+            </p>
+          )}
+        </section>
+        <small className="muted">{t.disclaimer}</small>
+      </div>
+    </section>
+  );
+}
+
+export default function UploadLabelPage({ lang, t, onBack }) {
   const ar = lang === 'ar';
   const heading = useRef(null);
   const [file, setFile] = useState(null);
@@ -110,28 +139,31 @@ export default function UploadLabelPage({ lang, onBack }) {
             <textarea id="label-ingredients" rows={5} maxLength={6000} readOnly={reading || analyzing} value={ingredients}
               onChange={(event) => updateIngredients(event.target.value)}
               placeholder={ar ? 'اكتبي المكونات من الصورة' : 'Type the ingredients from the image'} />
-            <p>{ar ? 'افصلي المكونات بفواصل أو أسطر. الفحص لكل مكوّن على حدة ولا يُعد شهادة للمنتج.' : 'Separate ingredients with commas or new lines. Exact matches only. This does not certify the product.'}</p>
+            <p>{ar ? 'راجعي القائمة كاملة وافصلي المكوّنات بفواصل أو أسطر.' : 'Review the full list and separate ingredients with commas or new lines.'}</p>
             <button type="submit" className="detail-button" disabled={!ingredients.trim() || reading || analyzing}>
               {ar ? 'حلّلي المكونات' : 'Analyze ingredients'}
             </button>
             <div role="status">
               {analyzing && <p>{ar ? 'جاري فحص المكونات…' : 'Checking ingredients…'}</p>}
               {analysis.state === 'error' && <p>{ar ? 'تعذر الفحص. تحققي من الاتصال وأدخلي من 1 إلى 100 مكوّن.' : 'Check your connection and enter 1–100 ingredients.'}</p>}
-              {analysis.state === 'success' && (
+            </div>
+            {analysis.state === 'success' && (
+              <>
+                {analysis.result.verdict && <LabelVerdict verdict={analysis.result.verdict} ar={ar} t={t} />}
                 <section className="why">
                   <h2>{ar ? 'نتائج قاعدة المعرفة' : 'Knowledge base results'}</h2>
                   <ul>{analysis.result.items.map(item => (
                     <li key={item.name}>
                       <bdi>{item.name}{item.canonical && item.canonical !== item.name && ' · ' + item.canonical}</bdi>
-                      {' — '}<strong>{ar ? ({halal:'حلال',haram:'حرام',mushbooh:'مشبوه',needs_verification:'يحتاج إلى تحقق'})[item.status] || 'غير معروف' : item.status.replaceAll('_',' ')}</strong>
+                      {' — '}<strong>{t.verdict[item.status] || t.verdict.unknown}</strong>
                       {item.reason && <p dir="auto">{item.reason}</p>}
                       {item.evidence?.filter(e=>/^https?:\/\//i.test(e?.url)).map((e,i)=>
                         <p key={i}><a href={e.url} target="_blank" rel="noreferrer">{e.title || e.source || e.url}</a></p>)}
                     </li>
                   ))}</ul>
                 </section>
-              )}
-            </div>
+              </>
+            )}
           </form>
         </div>
       </article>
