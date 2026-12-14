@@ -1,5 +1,19 @@
 const key = s => String(s).trim().toLowerCase().replace(/^en:/,'').replace(/^e[ -]+(?=\d)/,'e');
 
+// Apply the same product status priority as the V5 Spark classifier.
+function productVerdict(items) {
+  const byStatus = { haram: [], mushbooh: [], needs_verification: [] };
+  for (const { name, status } of items) {
+    if (status === 'halal') continue;
+    const group = status === 'haram' || status === 'mushbooh' ? status : 'needs_verification';
+    byStatus[group].push(name);
+  }
+  for (const [status, ingredients] of Object.entries(byStatus)) {
+    if (ingredients.length) return { status, ingredients };
+  }
+  return { status: 'halal', ingredients: [] };
+}
+
 module.exports = es => async (req,res) => {
   const text = req.body?.text;
   if(typeof text !== 'string' || text.length>6000) return res.status(400).json({error:'Invalid input'});
@@ -20,6 +34,6 @@ module.exports = es => async (req,res) => {
       return {name,status:status==='suspect'?'mushbooh':status==='halal'&&doc.requires_verification?'needs_verification':status,
         reason:doc.reason,evidence:doc.evidence,canonical:doc.ingredient_name};
     });
-    res.json({items});
+    res.json({ items, verdict: productVerdict(items) });
   } catch { res.status(503).json({error:'Knowledge base unavailable or incomplete'}); }
 };
